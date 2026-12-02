@@ -997,8 +997,6 @@ function renderCalcTotals() {
     const note = document.getElementById(`calcItemDiscount${index}`);
     if (!note) return;
     note.hidden = calcDiscountPercent === 0;
-    const fullPrice = document.getElementById(`calcItemFullPrice${index}`);
-    if (fullPrice) fullPrice.hidden = calcDiscountPercent !== 0;
     const cents = Math.round(item.price * 100);
     const reduced = (cents - Math.round(cents * calcDiscountPercent / 100)) / 100;
     note.textContent = calcDiscountPercent
@@ -1029,7 +1027,7 @@ function renderCalcTotals() {
         ${[0, 10, 15].map(percent => `<option value="${percent}" ${calcDiscountPercent === percent ? 'selected' : ''}>${percent ? percent + '%' : 'ไม่ใช้ส่วนลด'}</option>`).join('')}
       </select>
     </label>
-    ${calcDiscountPercent ? `<div class="calc-row"><span>ส่วนลด ${calcDiscountPercent}%</span><span>−${formatCalcMoney(discount)}</span></div>
+    ${calcDiscountPercent ? `<div class="calc-row calc-discount-row"><span>ส่วนลด ${calcDiscountPercent}%</span><span>−${formatCalcMoney(discount)}</span></div>
     <div class="calc-row"><span>ราคาสินค้าหลังส่วนลด</span><span>${formatCalcMoney(discountedSubtotal)}</span></div>` : ''}
     <div class="calc-row"><span>ค่าส่งเหมาจ่าย</span><span>${fmtMoney(SHIPPING_BASE)}</span></div>
     <label class="calc-checkbox-row">
@@ -1082,7 +1080,7 @@ function doCalculate() {
     <div class="calc-row calc-row-qty">
       <span class="calc-item-label">
         ${item.image ? `<img class="calc-item-thumb" src="${item.image}" alt="รูปสินค้า No. ${item.no}" onerror="this.remove()">` : ''}
-        <span class="calc-item-description"><span class="calc-item-heading">No. ${item.no}<span id="calcItemFullPrice${i}"> ราคา ${formatCalcMoney(item.price)}</span></span>
+        <span class="calc-item-description"><span class="calc-item-heading">No. ${item.no}</span>
           ${item.status ? `<small class="calc-item-status">${escapeHtml(item.status)}</small>` : ''}
           <small class="calc-item-discount" id="calcItemDiscount${i}" hidden></small>
         </span>
