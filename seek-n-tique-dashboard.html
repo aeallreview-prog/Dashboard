@@ -2219,7 +2219,7 @@ function renderCalcTotals() {
     const note = document.getElementById(`calcItemDiscount${index}`);
     if (!note) return;
     note.hidden = calcDiscountPercent === 0;
-    const cents = Math.round(item.price * 100);
+    const cents = Math.round(item.price * 100) * item.qty;
     const reduced = (cents - Math.round(cents * calcDiscountPercent / 100)) / 100;
     note.textContent = calcDiscountPercent
       ? `-${calcDiscountPercent}% = ${formatCalcMoney(reduced)}`

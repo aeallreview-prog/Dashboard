@@ -33,11 +33,11 @@ for (const file of ['app.js', 'seek-n-tique-dashboard.html']) {
     assert.equal(h.nodes.calcItemDiscount0.hidden,true);
     h.run('setCalcDiscount(10)');
     assert.equal(h.nodes.calcItemDiscount0.hidden,false);
-    assert.equal(h.nodes.calcItemDiscount0.textContent,'-10% = ฿90');
+    assert.equal(h.nodes.calcItemDiscount0.textContent,'-10% = ฿180');
     assert.equal(h.nodes.calcItemDiscount1.textContent,'-10% = ฿89.1');
     assert.doesNotMatch(source, /calcItemFullPrice/);
     h.run('setCalcDiscount(15); updateCalcQty(0,3)');
-    assert.equal(h.nodes.calcItemDiscount0.textContent,'-15% = ฿85');
+    assert.equal(h.nodes.calcItemDiscount0.textContent,'-15% = ฿255');
     assert.match(h.nodes.calcItemDiscount1.textContent,/฿84.15$/);
     h.run('setCalcDiscount(0)');
     assert.equal(h.nodes.calcItemDiscount0.hidden,true);
@@ -52,6 +52,7 @@ for (const file of ['app.js', 'seek-n-tique-dashboard.html']) {
     assert.match(h.nodes.calcMessageText.textContent,/\n= 134.15 บาท/);
     assert.match(h.nodes.calcTotalsBox.innerHTML,/฿134.15/);
     h.run('updateCalcQty(0,2)');
+    assert.equal(h.nodes.calcItemDiscount0.textContent,'-15% = ฿168.3');
     assert.match(h.nodes.calcMessageText.textContent,/\n= 218.3 บาท/);
     h.run('setCalcDiscount(99)');
     assert.doesNotMatch(h.nodes.calcMessageText.textContent,/ส่วนลด/);
