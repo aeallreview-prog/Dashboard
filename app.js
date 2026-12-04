@@ -1290,11 +1290,25 @@ const RANGE_CONFIGS = {
   year:   { key: yearKey,   fmt: { year: 'numeric' }, isTime: false },
 };
 
+function addPreviousChartValues(points, range) {
+  const bucket = date => {
+    const local = new Date(date.getTime() + 7 * 3600000);
+    const day = Math.floor(local.getTime() / 86400000);
+    if (range === 'day') return day;
+    if (range === 'month') return local.getUTCFullYear() * 12 + local.getUTCMonth();
+    if (range === 'year') return local.getUTCFullYear();
+    return Math.floor((day + 3) / 7);
+  };
+  const values = new Map(points.map(p => [bucket(p.date), p.value]));
+  return points.map(p => ({ ...p, previousValue: values.get(bucket(p.date) - 1) ?? null }));
+}
+
 function aggregateHistory(series, range) {
   const c = RANGE_CONFIGS[range] || RANGE_CONFIGS.week;
-  return lastPerGroup(series, c.key).slice(-CHART_POINTS).map(p => ({
+  return addPreviousChartValues(lastPerGroup(series, c.key), range).slice(-CHART_POINTS).map(p => ({
     label: p.date.toLocaleString('th-TH', { ...c.fmt, timeZone: 'Asia/Bangkok' }),
     value: p.value,
+    previousValue: p.previousValue,
   }));
 }
 
@@ -1306,10 +1320,10 @@ function pointsForCustomRange(series, from, to, range) {
   const label = d => d.toLocaleString('th-TH', { ...c.fmt, timeZone: 'Asia/Bangkok' });
 
   // Group by the selected day/week/month/year interval within the date range.
-  const grouped = lastPerGroup(filtered, c.key);
+  const grouped = addPreviousChartValues(lastPerGroup(filtered, c.key), range);
 
   if (grouped.length <= CUSTOM_RANGE_MAX_POINTS) {
-    return grouped.map(p => ({ label: label(p.date), value: p.value }));
+    return grouped.map(p => ({ label: label(p.date), value: p.value, previousValue: p.previousValue }));
   }
   // still too many groups to read — bucket evenly across the range instead
   const spanMs = to - from;
@@ -1320,7 +1334,7 @@ function pointsForCustomRange(series, from, to, range) {
     const existing = map.get(idx);
     if (!existing || p.date > existing.date) map.set(idx, p);
   });
-  return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => ({ label: label(p.date), value: p.value }));
+  return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => ({ label: label(p.date), value: p.value, previousValue: p.previousValue }));
 }
 
 function getPoints(series) {
@@ -1353,7 +1367,16 @@ function fmtChartMoney(value) {
   return '฿' + Number(value).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 }
 
-function buildLineChartSvg(points, colorHex, formatValue = fmtChartMoney) {
+function chartComparisonText(point, range, unit) {
+  const period = { day: 'วันก่อนหน้า', week: 'สัปดาห์ก่อน', month: 'เดือนก่อน', year: 'ปีก่อน' }[range] || 'สัปดาห์ก่อน';
+  if (!Number.isFinite(point.previousValue)) return 'ไม่มีข้อมูล' + period + 'ให้เปรียบเทียบ';
+  const delta = Math.round((point.value - point.previousValue) * 100) / 100;
+  if (delta === 0) return 'เท่ากับ' + period + ' · ผลต่าง 0 ' + unit;
+  return (delta > 0 ? 'เพิ่มจาก' : 'ลดจาก') + period + ' ' +
+    Math.abs(delta).toLocaleString('th-TH', { maximumFractionDigits: 2 }) + ' ' + unit;
+}
+
+function buildLineChartSvg(points, colorHex, formatValue = fmtChartMoney, range = 'week', unit = 'บาท') {
   const W = 560, H = 220, padL = 54, padR = 16, padT = 16, padB = 34;
   const innerW = W - padL - padR, innerH = H - padT - padB;
   // Scale only to the points in the currently displayed range, not all history.
@@ -1376,7 +1399,7 @@ function buildLineChartSvg(points, colorHex, formatValue = fmtChartMoney) {
   }).join('');
 
   const dots = points.map((p, i) =>
-    `<circle class="chart-dot" cx="${xAt(i).toFixed(1)}" cy="${yAt(p.value).toFixed(1)}" r="9" fill="${colorHex}" fill-opacity="0" stroke="${colorHex}" stroke-width="0" data-label="${p.tooltipLabel || p.label}" data-value="${formatValue(p.value)}"/>` +
+    `<circle class="chart-dot" cx="${xAt(i).toFixed(1)}" cy="${yAt(p.value).toFixed(1)}" r="9" fill="${colorHex}" fill-opacity="0" stroke="${colorHex}" stroke-width="0" data-label="${p.tooltipLabel || p.label}" data-comparison="${chartComparisonText(p, range, unit)}" data-value="${formatValue(p.value)}"/>` +
     `<circle cx="${xAt(i).toFixed(1)}" cy="${yAt(p.value).toFixed(1)}" r="3.5" fill="${colorHex}" style="pointer-events:none"/>`
   ).join('');
 
@@ -1409,7 +1432,8 @@ function attachChartTooltip(holderEl, tooltipEl) {
   if (!svg) return;
   svg.querySelectorAll('.chart-dot').forEach(dot => {
     dot.addEventListener('mouseenter', () => {
-      tooltipEl.textContent = `${dot.dataset.label} · ${dot.dataset.value}`;
+      tooltipEl.textContent = `${dot.dataset.label} · ${dot.dataset.value}` +
+        (dot.dataset.comparison ? '\n' + dot.dataset.comparison : '');
       tooltipEl.style.opacity = '1';
     });
     dot.addEventListener('mousemove', (e) => {
@@ -1444,7 +1468,7 @@ function renderChart(metric, holderId, tooltipId, colorHex, emptyLabel) {
     holder.innerHTML = '<p class="empty">ไม่มีข้อมูลในช่วงวันที่เลือก</p>';
     return;
   }
-  holder.innerHTML = buildLineChartSvg(points, colorHex);
+  holder.innerHTML = buildLineChartSvg(points, colorHex, fmtChartMoney, trendRange, 'บาท');
   attachChartTooltip(holder, tooltip);
 }
 

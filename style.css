@@ -337,7 +337,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .chart-tooltip {
   position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none;
   background: var(--ink); color: #fff; padding: 6px 10px; border-radius: 8px;
-  font: 600 11px 'DM Sans', sans-serif; white-space: nowrap; transition: opacity .12s ease;
+  font: 600 11px/1.5 'DM Sans', sans-serif; white-space: pre-line; max-width: calc(100% - 8px); overflow-wrap: anywhere; transition: opacity .12s ease;
   transform: translateY(-4px); z-index: 5;
 }
 

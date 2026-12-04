@@ -58,6 +58,7 @@ function buildFollowerPoints(rows, range, customRange, now = Date.now()) {
   }
   return selected.map((item, i) => ({
     value: item.row.count,
+    previousValue: grouped.get(item.bucket - 1)?.row.count ?? null,
     label: new Date(item.time).toLocaleString('th-TH', { ...formats[range] || formats.week, timeZone: 'Asia/Bangkok' }),
     tooltipLabel: item.carried
       ? new Date(item.time).toLocaleString('th-TH', { dateStyle: 'medium', timeZone: 'Asia/Bangkok' }) + ' · ใช้ยอดวันก่อนหน้า (ไม่ได้กรอกใหม่)'
@@ -162,14 +163,14 @@ function followerWeekMissing(rows, time = Date.now()) {
       root.innerHTML = '<p class="empty">ไม่มีข้อมูลในช่วงที่เลือก</p>';
       return;
     }
-    root.innerHTML = buildLineChartSvg(points, '#1a63a8', value => formatter.format(value));
+    root.innerHTML = buildLineChartSvg(points, '#1a63a8', value => formatter.format(value), filterState.range, 'คน');
     const svg = root.querySelector('svg');
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'แนวโน้มผู้ติดตาม Instagram ในช่วงที่เลือก ' + points.length + ' จุดข้อมูล');
     svg.querySelectorAll('.chart-dot').forEach(dot => {
       dot.dataset.value += ' คน';
       const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-      title.textContent = dot.dataset.label + ' · ' + dot.dataset.value;
+      title.textContent = dot.dataset.label + ' · ' + dot.dataset.value + (dot.dataset.comparison ? '\n' + dot.dataset.comparison : '');
       dot.appendChild(title);
     });
     attachChartTooltip(root, document.getElementById('followerTooltip'));
