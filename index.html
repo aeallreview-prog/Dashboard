@@ -6,7 +6,7 @@
 <title>seek n tique — แดชบอร์ดยอดขาย</title>
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&text=table_chart_view,content_paste_search,calculate,sticky_note_2,chevron_left,draft&display=block" />
-<link rel="stylesheet" href="style.css?v=20261025-inventory-shipping">
+<link rel="stylesheet" href="style.css?v=20261206-house">
 </head>
 <body>
 
@@ -85,6 +85,28 @@
       </div>
     </div>
 
+    <div class="house-summary">
+      <div class="metric house-card">
+        <p>จำนวนเงินที่โปะบ้าน</p>
+        <strong id="houseTotal">—</strong>
+        <small>ยอดสะสมแยกต่างหาก ไม่หักรายจ่ายหรือกำไร</small>
+        <details class="house-entry">
+          <summary>เพิ่มยอดโปะบ้าน</summary>
+          <form id="houseForm">
+            <label for="houseAmount">จำนวนเงินที่เพิ่มครั้งนี้ (บาท)</label>
+            <input id="houseAmount" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" required disabled>
+            <button id="houseSave" type="submit" disabled>เพิ่มยอดโปะบ้าน</button>
+          </form>
+        </details>
+        <button class="ghost house-refresh" id="houseRefresh" type="button">โหลดล่าสุด</button>
+        <p class="house-feedback" id="houseFeedback" role="status" aria-live="polite"></p>
+      </div>
+      <div class="metric house-card">
+        <p>ยอดคงเหลือจริงในบัญชี</p>
+        <strong id="accountBalance">—</strong>
+        <small>กำไร − ยอดโปะบ้านสะสม (คำนวณ ไม่ใช่ยอดจากธนาคาร)</small>
+      </div>
+    </div>
     <p class="draft-finance-status" id="draftFinanceStatus" role="status"></p>
     <div class="finance-edit-row">
       <button class="ghost" id="editFinanceBtn">แก้ไขรายรับ-รายจ่ายร้าน</button>
@@ -531,9 +553,10 @@
 </div>
 
 <script src="date-range-picker.js?v=20261016-date-range"></script>
+<script src="house-withdrawals.js?v=20261206"></script>
 <script src="drafts.js?v=20261025-inventory-shipping"></script>
 <script src="gifts.js?v=20261025-gift-count"></script>
-<script src="app.js?v=20261025-gift-count"></script>
+<script src="app.js?v=20261206-house"></script>
 <script src="followers-chart.js?v=20261112-carry-forward"></script>
 </body>
 </html>

@@ -159,6 +159,19 @@ button.btn-red { background: #d64545; color: #fff; }
 button:disabled { opacity: .55; cursor: wait; }
 
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 6px 0 18px; }
+.house-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.house-summary .house-card { background: #f8f9fa; min-width: 0; }
+.house-summary .house-card p, .house-summary .house-card small { color: var(--muted); }
+.house-summary .house-card strong { color: var(--ink); overflow-wrap: anywhere; }
+.house-entry { margin-top: 16px; }
+.house-entry summary { cursor: pointer; color: var(--blue); font-size: 12px; }
+.house-entry form { display: grid; gap: 10px; margin-top: 12px; }
+.house-entry label { font-size: 12px; }
+.house-entry input { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
+.house-refresh { margin-top: 12px; font-size: 11px; }
+.house-summary .house-feedback { margin-top: 8px; font-size: 12px; line-height: 1.5; }
+.house-summary .house-feedback[data-error="true"] { color: #b42318; }
+@media (max-width: 640px) { .house-summary { grid-template-columns: 1fr; } }
 .finance-edit-row { display: flex; justify-content: flex-end; padding-bottom: 4px; }
 .finance-edit-row button { font-size: 12px; padding: 8px 14px; }
 .metric, .error-box { min-height: 152px; padding: 22px; background: #f8f9fa; border-radius: 18px; }
@@ -774,6 +787,28 @@ button:disabled { opacity: .55; cursor: wait; }
       </div>
     </div>
 
+    <div class="house-summary">
+      <div class="metric house-card">
+        <p>จำนวนเงินที่โปะบ้าน</p>
+        <strong id="houseTotal">—</strong>
+        <small>ยอดสะสมแยกต่างหาก ไม่หักรายจ่ายหรือกำไร</small>
+        <details class="house-entry">
+          <summary>เพิ่มยอดโปะบ้าน</summary>
+          <form id="houseForm">
+            <label for="houseAmount">จำนวนเงินที่เพิ่มครั้งนี้ (บาท)</label>
+            <input id="houseAmount" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" required disabled>
+            <button id="houseSave" type="submit" disabled>เพิ่มยอดโปะบ้าน</button>
+          </form>
+        </details>
+        <button class="ghost house-refresh" id="houseRefresh" type="button">โหลดล่าสุด</button>
+        <p class="house-feedback" id="houseFeedback" role="status" aria-live="polite"></p>
+      </div>
+      <div class="metric house-card">
+        <p>ยอดคงเหลือจริงในบัญชี</p>
+        <strong id="accountBalance">—</strong>
+        <small>กำไร − ยอดโปะบ้านสะสม (คำนวณ ไม่ใช่ยอดจากธนาคาร)</small>
+      </div>
+    </div>
     <p class="draft-finance-status" id="draftFinanceStatus" role="status"></p>
     <div class="finance-edit-row">
       <button class="ghost" id="editFinanceBtn">แก้ไขรายรับ-รายจ่ายร้าน</button>
@@ -1220,6 +1255,7 @@ button:disabled { opacity: .55; cursor: wait; }
 </div>
 
 <script src="date-range-picker.js?v=20261016-date-range"></script>
+<script src="house-withdrawals.js?v=20261206"></script>
 <script src="drafts.js?v=20261025-inventory-shipping"></script>
 <script src="gifts.js?v=20261025-gift-count"></script>
 <script>
@@ -1305,6 +1341,7 @@ function applyDraftFinance(finance) {
   document.getElementById('revenueVal').textContent = fmtChartMoney(finance.revenue);
   document.getElementById('expenseVal').textContent = fmtChartMoney(finance.expense);
   document.getElementById('profitVal').textContent = fmtChartMoney(finance.profit);
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.setProfit(finance.profit);
   const note = document.getElementById('draftFinanceStatus');
   note.textContent = `รวมต้นทุนแบบร่าง ${fmtChartMoney(finance.draftCost)} ในรายจ่ายและกำไรแล้ว`;
   note.classList.remove('is-error');
@@ -1319,6 +1356,7 @@ function showDraftFinanceError(err, observedAt) {
     draftFinanceRevision += 1;
   }
   ['revenueVal', 'expenseVal', 'profitVal'].forEach(id => { document.getElementById(id).textContent = '–'; });
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.setProfit(null);
   const note = document.getElementById('draftFinanceStatus');
   note.textContent = 'ยังยืนยันยอดรวมร้านไม่ได้: ' + err.message;
   note.classList.add('is-error');
@@ -2008,6 +2046,7 @@ async function loadData() {
   const sequence = ++dataLoadSequence;
   document.getElementById('refreshBtn').disabled = true;
   setStatus('', 'กำลังอัปเดต...');
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.refresh();
   // Start the lightweight count alongside products, before Draft/finance reads.
   if (window.SNTGifts) window.SNTGifts.refreshCount().catch(() => {});
   try {
@@ -2374,6 +2413,7 @@ document.getElementById('settingsSave').addEventListener('click', () => {
   cachedAutoStatusCol = null; // sheet/column settings changed — re-detect once, fresh
   latestFinanceObservedAt = 0;
   overviewProducts = null;
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.resetForConfig();
   if (window.SNTDrafts) window.SNTDrafts.resetForConfig();
   if (window.SNTGifts) window.SNTGifts.resetForConfig();
   savedFinanceSnapshots = [];

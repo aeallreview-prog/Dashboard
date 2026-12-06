@@ -176,6 +176,19 @@ button.btn-red { background: #d64545; color: #fff; }
 button:disabled { opacity: .55; cursor: wait; }
 
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 6px 0 18px; }
+.house-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.house-summary .house-card { background: #f8f9fa; min-width: 0; }
+.house-summary .house-card p, .house-summary .house-card small { color: var(--muted); }
+.house-summary .house-card strong { color: var(--ink); overflow-wrap: anywhere; }
+.house-entry { margin-top: 16px; }
+.house-entry summary { cursor: pointer; color: var(--blue); font-size: 12px; }
+.house-entry form { display: grid; gap: 10px; margin-top: 12px; }
+.house-entry label { font-size: 12px; }
+.house-entry input { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
+.house-refresh { margin-top: 12px; font-size: 11px; }
+.house-summary .house-feedback { margin-top: 8px; font-size: 12px; line-height: 1.5; }
+.house-summary .house-feedback[data-error="true"] { color: #b42318; }
+@media (max-width: 640px) { .house-summary { grid-template-columns: 1fr; } }
 .finance-edit-row { display: flex; justify-content: flex-end; padding-bottom: 4px; }
 .finance-edit-row button { font-size: 12px; padding: 8px 14px; }
 .metric, .error-box { min-height: 152px; padding: 22px; background: #f8f9fa; border-radius: 18px; }

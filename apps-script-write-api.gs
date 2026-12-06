@@ -38,7 +38,14 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = ss.getSheets()[PRODUCT_SHEET_INDEX];
 
-    if (body.action === 'getGiftState' || body.action === 'getGiftCount' || body.action === 'saveGift') {
+    if (body.action === 'getHouseWithdrawals' || body.action === 'addHouseWithdrawal') {
+      var houseLock = LockService.getScriptLock();
+      houseLock.waitLock(30000);
+      try {
+        if (body.spreadsheetId !== ss.getId() || (body.sourceSheetName && body.sourceSheetName !== sheet.getName())) throw new Error('ชีทไม่ตรงกับการตั้งค่า');
+        result = body.action === 'addHouseWithdrawal' ? addHouseWithdrawal(ss, body) : readHouseWithdrawals(ss);
+      } finally { houseLock.releaseLock(); }
+    } else if (body.action === 'getGiftState' || body.action === 'getGiftCount' || body.action === 'saveGift') {
       // Gift rows never mutate products or drafts. Reads are side-effect free;
       // saves may append current source totals to the existing finance history.
       // In particular, reading gifts must never replay a draft transfer.
@@ -92,6 +99,53 @@ function doPost(e) {
   } catch (err) {
     return jsonOutput({ ok: false, error: String(err) });
   }
+}
+
+// Separate cash withdrawals: never touch product totals or finance history.
+function readHouseWithdrawals(ss) {
+  var sheet = ss.getSheetByName('HouseWithdrawals'), records = [], totalCents = 0, seen = {};
+  if (sheet) {
+    if (sheet.getRange(1, 1, 1, 3).getValues()[0].join('|') !== 'RequestId|Date|Amount') throw new Error('หัวคอลัมน์ HouseWithdrawals ต้องเป็น RequestId / Date / Amount');
+    if (sheet.getLastRow() > 1) {
+      var range = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3);
+      if (range.getFormulas().some(function (row) { return row.some(function (cell) { return cell !== ''; }); })) throw new Error('HouseWithdrawals ต้องไม่มีสูตร');
+      range.getValues().forEach(function (row) {
+        if (row.every(function (cell) { return cell === ''; })) return;
+        var id = row[0], amount = row[2], cents = Math.round(amount * 100);
+        if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(id) || seen[id] ||
+            !Number.isFinite(new Date(row[1]).getTime()) || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 ||
+            !Number.isSafeInteger(cents) || Math.abs(amount * 100 - cents) > 0.0001) throw new Error('ข้อมูลยอดโปะบ้านไม่ถูกต้อง กรุณาตรวจสอบ HouseWithdrawals');
+        seen[id] = true;
+        totalCents += cents;
+        if (!Number.isSafeInteger(totalCents)) throw new Error('ยอดโปะบ้านเกินขอบเขตที่รองรับ');
+        records.push({ id: id, cents: cents });
+      });
+    }
+  }
+  return { spreadsheetId: ss.getId(), total: totalCents / 100, records: records, observedAt: new Date().toISOString() };
+}
+
+function addHouseWithdrawal(ss, body) {
+  var amount = body.amount, id = body.requestId;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 1000000000 ||
+      Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001 || typeof id !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(id)) throw new Error('จำนวนเงินหรือรหัสรายการไม่ถูกต้อง');
+  var state = readHouseWithdrawals(ss), cents = Math.round(amount * 100);
+  var existing = state.records.filter(function (row) { return row.id === id; })[0];
+  if (existing && existing.cents !== cents) throw new Error('รหัสรายการซ้ำแต่จำนวนเงินไม่ตรง');
+  if (!existing) {
+    if (!Number.isSafeInteger(Math.round(state.total * 100) + cents)) throw new Error('ยอดโปะบ้านเกินขอบเขตที่รองรับ');
+    var sheet = ss.getSheetByName('HouseWithdrawals');
+    if (!sheet) {
+      sheet = ss.insertSheet('HouseWithdrawals');
+      sheet.getRange(1, 1, 1, 3).setValues([['RequestId', 'Date', 'Amount']]);
+      sheet.setFrozenRows(1);
+    }
+    sheet.appendRow([id, new Date(), amount]);
+    SpreadsheetApp.flush();
+    state = readHouseWithdrawals(ss);
+  }
+  state.savedRequestId = id;
+  return state;
 }
 
 function jsonOutput(obj) {

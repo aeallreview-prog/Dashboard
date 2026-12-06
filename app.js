@@ -83,6 +83,7 @@ function applyDraftFinance(finance) {
   document.getElementById('revenueVal').textContent = fmtChartMoney(finance.revenue);
   document.getElementById('expenseVal').textContent = fmtChartMoney(finance.expense);
   document.getElementById('profitVal').textContent = fmtChartMoney(finance.profit);
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.setProfit(finance.profit);
   const note = document.getElementById('draftFinanceStatus');
   note.textContent = `รวมต้นทุนแบบร่าง ${fmtChartMoney(finance.draftCost)} ในรายจ่ายและกำไรแล้ว`;
   note.classList.remove('is-error');
@@ -97,6 +98,7 @@ function showDraftFinanceError(err, observedAt) {
     draftFinanceRevision += 1;
   }
   ['revenueVal', 'expenseVal', 'profitVal'].forEach(id => { document.getElementById(id).textContent = '–'; });
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.setProfit(null);
   const note = document.getElementById('draftFinanceStatus');
   note.textContent = 'ยังยืนยันยอดรวมร้านไม่ได้: ' + err.message;
   note.classList.add('is-error');
@@ -786,6 +788,7 @@ async function loadData() {
   const sequence = ++dataLoadSequence;
   document.getElementById('refreshBtn').disabled = true;
   setStatus('', 'กำลังอัปเดต...');
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.refresh();
   // Start the lightweight count alongside products, before Draft/finance reads.
   if (window.SNTGifts) window.SNTGifts.refreshCount().catch(() => {});
   try {
@@ -1152,6 +1155,7 @@ document.getElementById('settingsSave').addEventListener('click', () => {
   cachedAutoStatusCol = null; // sheet/column settings changed — re-detect once, fresh
   latestFinanceObservedAt = 0;
   overviewProducts = null;
+  if (typeof window !== 'undefined' && window.SNTHouse) window.SNTHouse.resetForConfig();
   if (window.SNTDrafts) window.SNTDrafts.resetForConfig();
   if (window.SNTGifts) window.SNTGifts.resetForConfig();
   savedFinanceSnapshots = [];
