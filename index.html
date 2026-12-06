@@ -6,7 +6,7 @@
 <title>seek n tique — แดชบอร์ดยอดขาย</title>
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&text=table_chart_view,content_paste_search,calculate,sticky_note_2,chevron_left,draft&display=block" />
-<link rel="stylesheet" href="style.css?v=20261206-house-history">
+<link rel="stylesheet" href="style.css?v=20261206-card-contrast">
 </head>
 <body>
 
@@ -98,7 +98,7 @@
             <button id="houseSave" type="submit" disabled>เพิ่มยอดโปะบ้าน</button>
           </form>
         </details>
-        <button class="ghost house-refresh" id="houseRefresh" type="button">โหลดล่าสุด</button>
+        <button class="ghost house-refresh" id="houseRefresh" type="button" aria-label="โหลดข้อมูลโปะบ้านล่าสุด" title="โหลดล่าสุด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button>
         <p class="house-feedback" id="houseFeedback" role="status" aria-live="polite"></p>
         <details class="house-entry house-history"><summary>ประวัติการโปะบ้าน / แก้ไขรายการ</summary><div id="houseHistory" aria-live="polite"></div></details>
       </div>

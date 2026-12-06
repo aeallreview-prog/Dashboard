@@ -160,22 +160,25 @@ button:disabled { opacity: .55; cursor: wait; }
 
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 6px 0 18px; }
 .house-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
-.house-summary .house-card { background: #f8f9fa; min-width: 0; }
-.house-summary .house-card p, .house-summary .house-card small { color: var(--muted); }
+.house-summary .house-card { position: relative; background: #f8f9fa; min-width: 0; color: var(--ink); }
+.house-card > p:first-child { padding-right: 40px; }
+.house-summary .house-card p, .house-summary .house-card small { color: #465766; font-size: 13px; line-height: 1.6; }
 .house-summary .house-card strong { color: var(--ink); overflow-wrap: anywhere; }
 .house-entry { margin-top: 16px; }
-.house-entry summary { cursor: pointer; color: var(--blue); font-size: 12px; }
+.house-entry summary { cursor: pointer; color: #174f7b; font-size: 14px; font-weight: 600; line-height: 1.6; }
 .house-entry form { display: grid; gap: 10px; margin-top: 12px; }
-.house-entry label { font-size: 12px; }
+.house-entry label { font-size: 14px; color: var(--ink); }
 .house-entry input { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
-.house-refresh { margin-top: 12px; font-size: 11px; }
+.house-refresh { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 44px; height: 44px; padding: 10px; margin: 0; border-radius: 50%; }
+.house-refresh svg { width: 20px; height: 20px; }
+.house-refresh:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .house-record { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .house-record > div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.house-record time { font-size: 12px; color: var(--muted); }
-.house-record span { font-size: 14px; color: var(--ink); }
+.house-record time { font-size: 13px; color: #465766; line-height: 1.6; }
+.house-record span { font-size: 15px; font-weight: 600; color: var(--ink); }
 .house-record .house-actions { justify-content: flex-end; margin-top: 6px; }
 .house-record button { font-size: 12px; padding: 6px 10px; }
-.house-record [data-house-delete] { color: var(--muted); background: transparent; }
+.house-record [data-house-delete] { color: #52606d; background: transparent; }
 #houseHistory { max-height: 360px; overflow-y: auto; margin-top: 8px; }
 .house-summary .house-feedback { margin-top: 8px; font-size: 12px; line-height: 1.5; }
 .house-summary .house-feedback[data-error="true"] { color: #b42318; }
@@ -183,13 +186,14 @@ button:disabled { opacity: .55; cursor: wait; }
 .finance-edit-row { display: flex; justify-content: flex-end; padding-bottom: 4px; }
 .finance-edit-row button { font-size: 12px; padding: 8px 14px; }
 .metric, .error-box { min-height: 152px; padding: 22px; background: #f8f9fa; border-radius: 18px; }
-.metric:nth-child(1) { background: linear-gradient(135deg, var(--blue), #1f7dc4); }
-.metric:nth-child(2) { background: #f8f9fa; }
-.metric:nth-child(3) { background: linear-gradient(135deg, var(--accent), #f3874a); }
+.summary > .metric:nth-child(1) { background: linear-gradient(135deg, var(--blue), #1f7dc4); }
+.summary > .metric:nth-child(2) { background: #d1d6dc; }
+.summary > .metric:nth-child(2) p, .summary > .metric:nth-child(2) small { color: #3d4c59; }
+.summary > .metric:nth-child(3) { background: linear-gradient(135deg, var(--accent), #f3874a); }
 .metric p, .metric small { margin: 0; color: var(--muted); font-size: 12px; }
 .metric strong { display: block; margin: 17px 0 7px; color: var(--ink); font: 700 32px/1 'DM Sans', sans-serif; letter-spacing: -.06em; }
-.metric:nth-child(1) p, .metric:nth-child(1) small, .metric:nth-child(1) strong,
-.metric:nth-child(3) p, .metric:nth-child(3) small, .metric:nth-child(3) strong { color: #fff; }
+.summary > .metric:nth-child(1) p, .summary > .metric:nth-child(1) small, .summary > .metric:nth-child(1) strong,
+.summary > .metric:nth-child(3) p, .summary > .metric:nth-child(3) small, .summary > .metric:nth-child(3) strong { color: #fff; }
 .error-box { grid-column: 1/-1; color: var(--ink); }
 .error-box p { color: var(--muted); margin: 8px 0 0; }
 
@@ -808,7 +812,7 @@ button:disabled { opacity: .55; cursor: wait; }
             <button id="houseSave" type="submit" disabled>เพิ่มยอดโปะบ้าน</button>
           </form>
         </details>
-        <button class="ghost house-refresh" id="houseRefresh" type="button">โหลดล่าสุด</button>
+        <button class="ghost house-refresh" id="houseRefresh" type="button" aria-label="โหลดข้อมูลโปะบ้านล่าสุด" title="โหลดล่าสุด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button>
         <p class="house-feedback" id="houseFeedback" role="status" aria-live="polite"></p>
         <details class="house-entry house-history"><summary>ประวัติการโปะบ้าน / แก้ไขรายการ</summary><div id="houseHistory" aria-live="polite"></div></details>
       </div>
