@@ -38,12 +38,12 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = ss.getSheets()[PRODUCT_SHEET_INDEX];
 
-    if (body.action === 'getHouseWithdrawals' || body.action === 'addHouseWithdrawal') {
+    if (['getHouseWithdrawals', 'addHouseWithdrawal', 'editHouseWithdrawal', 'deleteHouseWithdrawal'].indexOf(body.action) !== -1) {
       var houseLock = LockService.getScriptLock();
       houseLock.waitLock(30000);
       try {
         if (body.spreadsheetId !== ss.getId() || (body.sourceSheetName && body.sourceSheetName !== sheet.getName())) throw new Error('ชีทไม่ตรงกับการตั้งค่า');
-        result = body.action === 'addHouseWithdrawal' ? addHouseWithdrawal(ss, body) : readHouseWithdrawals(ss);
+        result = body.action === 'addHouseWithdrawal' ? addHouseWithdrawal(ss, body) : body.action === 'getHouseWithdrawals' ? readHouseWithdrawals(ss) : changeHouseWithdrawal(ss, body);
       } finally { houseLock.releaseLock(); }
     } else if (body.action === 'getGiftState' || body.action === 'getGiftCount' || body.action === 'saveGift') {
       // Gift rows never mutate products or drafts. Reads are side-effect free;
@@ -118,7 +118,7 @@ function readHouseWithdrawals(ss) {
         seen[id] = true;
         totalCents += cents;
         if (!Number.isSafeInteger(totalCents)) throw new Error('ยอดโปะบ้านเกินขอบเขตที่รองรับ');
-        records.push({ id: id, cents: cents });
+        records.push({ id: id, cents: cents, date: new Date(row[1]).toISOString() });
       });
     }
   }
@@ -146,6 +146,28 @@ function addHouseWithdrawal(ss, body) {
   }
   state.savedRequestId = id;
   return state;
+}
+
+function changeHouseWithdrawal(ss, body) {
+  if (typeof body.requestId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(body.requestId) || !Number.isSafeInteger(body.expectedCents) || body.expectedCents <= 0) throw new Error('รหัสรายการหรือยอดเดิมไม่ถูกต้อง');
+  var editing = body.action === 'editHouseWithdrawal', amount = body.amount;
+  if (editing && (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 1000000000 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0001)) throw new Error('จำนวนเงินไม่ถูกต้อง');
+  var state = readHouseWithdrawals(ss), existing = state.records.filter(function (row) { return row.id === body.requestId; })[0];
+  if (!existing) {
+    if (editing) throw new Error('รายการถูกลบแล้ว กรุณาโหลดล่าสุด');
+    return state;
+  }
+  if (editing && existing.cents === Math.round(amount * 100)) return state;
+  if (existing.cents !== body.expectedCents) throw new Error('รายการถูกแก้ไขจากที่อื่น กรุณาโหลดล่าสุดก่อนลองใหม่');
+  if (editing && !Number.isSafeInteger(Math.round(state.total * 100) - existing.cents + Math.round(amount * 100))) throw new Error('ยอดโปะบ้านเกินขอบเขตที่รองรับ');
+  var sheet = ss.getSheetByName('HouseWithdrawals');
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues();
+  var index = rows.findIndex(function (row) { return row[0] === body.requestId; });
+  if (index < 0) throw new Error('ไม่พบรายการ กรุณาโหลดล่าสุด');
+  if (editing) sheet.getRange(index + 2, 3).setValue(amount);
+  else sheet.deleteRow(index + 2);
+  SpreadsheetApp.flush();
+  return readHouseWithdrawals(ss);
 }
 
 function jsonOutput(obj) {
