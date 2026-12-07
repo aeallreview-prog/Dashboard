@@ -166,3 +166,37 @@ assert.equal(old.raw(2, 2), 800); assert.equal(old.getLastRow(), 3);
 s = setup(); const occupied = s.ss.insertSheet('ProductDrafts'); occupied.set(1, 1, 'Unrelated');
 assert.equal(s.save().ok, false); assert.equal(occupied.raw(1, 1), 'Unrelated');
 console.log('Draft backend tests passed: totals, conversion, recovery, retries, schema protection and history.');
+
+const test = require('node:test');
+function returnFixture() {
+  const h=setup();h.api('addProduct',{fields:{C:'No.1 Vase',E:60,F:250,P:'https://example.com/vase.jpg',O:'ลงขายแล้ว'}});
+  h.api('addProduct',{fields:{C:'No.2 Chair',E:100,P:'https://example.com/chair.jpg'}});
+  const source={spreadsheetId:'test-sheet',sourceSheetName:'Products',no:1};
+  return {h,source,payload:{...source,returnId:'return-product-0001',version:h.api('getProductReturn',source).result.version}};
+}
+test('return Search product preserves cost, formulas, unrelated columns and other product numbers',()=>{
+  const {h,payload}=returnFixture();const formulas=[1,7,12].map(c=>h.products.raw(3,c));h.products.set(3,28,25);
+  const result=h.api('returnProductToDraft',payload);assert.equal(result.ok,true,result.error);
+  assert.equal(result.result.finance.expense,260);assert.equal(result.result.drafts.length,1);
+  assert.equal(result.result.drafts[0].cost,60);assert.equal(h.products.raw(3,5),'');
+  assert.deepEqual([1,7,12].map(c=>h.products.raw(3,c)),formulas);
+  assert.equal(h.products.raw(3,28),25);assert.equal(h.products.value(4,1),2);assert.equal(h.products.value(4,3),'No.2 Chair');
+  assert.equal(h.api('returnProductToDraft',payload).result.drafts.length,1);
+  assert.equal(JSON.parse(h.ss.getSheetByName('ProductDrafts').value(2,9)).before[2],'No.1 Vase');
+});
+test('interrupted product return recovers on refresh without duplicate cost',()=>{
+  const {h,payload}=returnFixture();h.inject((sheet,row,col)=>sheet.name==='Products'&&row===3&&col===5);
+  assert.equal(h.api('returnProductToDraft',payload).ok,false);
+  assert.equal(h.ss.getSheetByName('ProductDrafts').value(2,5),'PRODUCT_RETURNING');
+  const recovered=h.api('getDraftState');assert.equal(recovered.ok,true,recovered.error);
+  assert.equal(recovered.result.finance.expense,260);assert.equal(recovered.result.drafts.length,1);
+  assert.equal(h.api('returnProductToDraft',payload).result.drafts.length,1);
+});
+test('product return rejects stale versions, sales and wrong source without deleting product',()=>{
+  const {h,source,payload}=returnFixture();
+  assert.equal(h.api('returnProductToDraft',{...payload,spreadsheetId:'wrong'}).ok,false);
+  h.products.set(3,6,300);assert.equal(h.api('returnProductToDraft',payload).ok,false);
+  h.products.set(3,8,50);assert.equal(h.api('getProductReturn',source).ok,false);
+  h.products.set(3,8,0);h.products.set(3,15,'ส่งแล้ว');assert.equal(h.api('getProductReturn',source).ok,false);
+  assert.equal(h.products.raw(3,5),60);assert.equal(h.ss.getSheetByName('ProductDrafts'),null);
+});

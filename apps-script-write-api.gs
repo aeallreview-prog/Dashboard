@@ -67,7 +67,11 @@ function doPost(e) {
       lock.waitLock(30000);
       try {
         recoverDraftTransfers(ss, sheet);
-        if (body.action === 'updateProduct') {
+        recoverProductReturns(ss, sheet);
+        if (body.action === 'getProductReturn' || body.action === 'returnProductToDraft') {
+          validateGiftSource(ss, sheet, body);
+          result = body.action === 'getProductReturn' ? productReturnPreview(sheet, body.no) : returnProductToDraft(ss, sheet, body);
+        } else if (body.action === 'updateProduct') {
           updateProductRow(sheet, body.no, body.fields || {});
         } else if (body.action === 'addProduct') {
           if (body.draftId) {
@@ -725,6 +729,52 @@ function recoverDraftTransfers(ss, sheet) {
     record.values[3] = Number(record.values[3]) + 1; record.values[4] = 'CONVERTED'; record.values[7] = new Date().toISOString(); record.values[9] = true;
     putDraftRecord(draftSheet(ss, false), record.row, record.values);
     SpreadsheetApp.flush();
+  });
+}
+
+function productReturnPreview(sheet, no) {
+  var row = findRowByNo(sheet, no);
+  if (!row) throw new Error('ไม่พบสินค้า กรุณาโหลดล่าสุด');
+  var before = productRowContents(sheet, row);
+  if (before[4] === '') throw new Error('สินค้านี้ถูกนำออกแล้วหรือยังไม่มีต้นทุน');
+  var cost = draftCostCents(before[4]) / 100;
+  if ([7,8,9].some(function (i) { return before[i] !== '' && Number(before[i]) !== 0; }) || /ขายได้บางส่วน|ขายหมดแล้ว|ส่งแล้ว/.test(String(before[14]))) throw new Error('สินค้านี้มีข้อมูลการขายหรือส่งแล้ว ไม่สามารถย้ายกลับ Draft เพื่อป้องกันยอดขายเปลี่ยน');
+  if (Object.keys(EDITABLE_COLS).some(function (k) { var v = before[EDITABLE_COLS[k]-1]; return typeof v === 'string' && v.charAt(0) === '='; })) throw new Error('ช่องข้อมูลสินค้ามีสูตร ไม่สามารถล้างเพื่อย้ายกลับได้');
+  return {no: String(no), row: row, cost: cost, image: before[15] || '', version: JSON.stringify(before)};
+}
+
+function returnProductToDraft(ss, sheet, body) {
+  var id = requireDraftId(body.returnId), existing = findDraftRecord(ss, id);
+  if (existing) {
+    var old;
+    try { old = JSON.parse(existing.values[8]); } catch (_) { throw new Error('รหัสรายการถูกใช้แล้ว'); }
+    if (old.kind !== 'product-return' || old.sourceSheetName !== sheet.getName() || String(old.no) !== String(body.no)) throw new Error('รหัสรายการไม่ตรงกับสินค้า');
+    return draftMutationResult(ss, sheet, false, {returnedDraftId:id});
+  }
+  var preview = productReturnPreview(sheet, body.no);
+  if (preview.version !== body.version) throw new Error('สินค้าถูกแก้ไขจากที่อื่น กรุณาลองใหม่');
+  var before = productRowContents(sheet, preview.row), after = before.slice();
+  Object.keys(EDITABLE_COLS).forEach(function (k) { after[EDITABLE_COLS[k]-1] = ''; });
+  var journal = JSON.stringify({kind:'product-return',sourceSheetName:sheet.getName(),no:String(body.no),row:preview.row,before:before,after:after});
+  if (journal.length > 45000) throw new Error('รายละเอียดสินค้ายาวเกินขนาดประวัติที่รองรับ');
+  var ledger = draftSheet(ss, true), row = ledger.getLastRow()+1, now = new Date().toISOString();
+  if (row > ledger.getMaxRows()) ledger.insertRowsAfter(ledger.getMaxRows(),row-ledger.getMaxRows());
+  putDraftRecord(ledger,row,[id,preview.image,preview.cost,1,'PRODUCT_RETURNING','',now,now,journal,true]);
+  SpreadsheetApp.flush(); recoverProductReturns(ss,sheet);
+  return draftMutationResult(ss,sheet,true,{returnedDraftId:id});
+}
+
+function recoverProductReturns(ss, sheet) {
+  draftRecords(ss).filter(function (r) { return r.values[4] === 'PRODUCT_RETURNING'; }).forEach(function (record) {
+    var j = JSON.parse(record.values[8]);
+    if (j.kind !== 'product-return' || j.sourceSheetName !== sheet.getName() || !Number.isInteger(j.row) || j.row < 3 || !Array.isArray(j.before) || !Array.isArray(j.after) || j.before.length !== 16 || j.after.length !== 16) throw new Error('ประวัติการย้ายสินค้ากลับไม่ถูกต้อง');
+    var current = productRowContents(sheet,j.row);
+    if (current.some(function (v,i) { return v !== j.before[i] && v !== j.after[i]; })) throw new Error('สินค้าถูกแก้ไขระหว่างย้ายกลับ กรุณาตรวจสอบ No. '+j.no);
+    Object.keys(EDITABLE_COLS).forEach(function (k) { sheet.getRange(j.row,EDITABLE_COLS[k]).setValue(''); });
+    SpreadsheetApp.flush();
+    if (productRowContents(sheet,j.row).some(function (v,i) { return v !== j.after[i]; })) throw new Error('ยังยืนยันการย้ายกลับไม่ได้ กรุณาโหลดล่าสุด');
+    record.values[4]='ACTIVE';record.values[7]=new Date().toISOString();
+    putDraftRecord(draftSheet(ss,false),record.row,record.values);SpreadsheetApp.flush();
   });
 }
 

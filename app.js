@@ -1808,6 +1808,7 @@ function openEditProductModal(noVal) {
   populateStatusSelect(document.getElementById('pfO'), cellText(row.c && row.c[STATUS_DISPLAY_COL]));
   document.getElementById('productFormError').textContent = '';
   document.getElementById('productFormDelete').style.display = '';
+  document.getElementById('productFormReturn').hidden = false;
   showProductForm();
 }
 
@@ -1824,6 +1825,7 @@ function openAddProductModal() {
   populateStatusSelect(document.getElementById('pfO'), 'ยังไม่ได้ลงขาย');
   document.getElementById('productFormError').textContent = '';
   document.getElementById('productFormDelete').style.display = 'none';
+  document.getElementById('productFormReturn').hidden = true;
   showProductForm();
 }
 
@@ -1889,6 +1891,39 @@ async function saveProductForm() {
   }
 }
 
+async function returnProductFromForm() {
+  if (productSaving || productFormMode !== 'edit' || document.getElementById('productFormDelete').disabled) return;
+  const errEl = document.getElementById('productFormError');
+  const no = productFormNo, requestId = crypto.randomUUID();
+  const source = {spreadsheetId: config.sheetId, sourceSheetName: config.sheetName || ''};
+  const configAtStart = [config.sheetId, config.sheetName, config.webAppUrl].join('|');
+  productSaving = true;
+  ['productFormSave','productFormDelete','productFormCancel','productFormReturn'].forEach(id => document.getElementById(id).disabled = true);
+  if (window.SNTDrafts) window.SNTDrafts.setProductBusy(true);
+  errEl.textContent = 'กำลังตรวจสอบสินค้าล่าสุด…';
+  let saved = false;
+  try {
+    const preview = await callWriteApi('getProductReturn', {...source, no});
+    if (configAtStart !== [config.sheetId, config.sheetName, config.webAppUrl].join('|')) throw new Error('การตั้งค่าเปลี่ยน กรุณาเปิดสินค้าใหม่');
+    errEl.textContent = '';
+    if (!confirm('ย้ายสินค้า No. ' + no + ' กลับ Draft ใช่ไหม?\nนำรูปและต้นทุนที่บันทึกแล้วไปเป็น Draft ใหม่ เก็บรายละเอียดเดิมในประวัติการย้าย ช่องที่เพิ่งแก้แต่ยังไม่บันทึกจะไม่ถูกนำไปด้วย เลขสินค้าอื่นไม่เปลี่ยน')) return;
+    const result = await callWriteApi('returnProductToDraft', {...source, no, returnId: requestId, version: preview.version});
+    if (result.returnedDraftId !== requestId) throw new Error('ยังยืนยันการย้ายกลับไม่ได้');
+    saved = true;
+    document.getElementById('productFormBackdrop').classList.remove('open');
+    if (window.SNTDrafts) window.SNTDrafts.onProductSaved(result);
+    activateView('drafts');
+    await loadData();
+    await loadRevenueHistory();
+  } catch (err) {
+    errEl.textContent = (saved ? 'ย้ายกลับแล้ว แต่โหลดหน้าจอไม่สำเร็จ — ' : '') + err.message + ' · กรุณาโหลดข้อมูลล่าสุดเพื่อตรวจสอบก่อนลองใหม่';
+  } finally {
+    productSaving = false;
+    ['productFormSave','productFormDelete','productFormCancel','productFormReturn'].forEach(id => document.getElementById(id).disabled = false);
+    if (window.SNTDrafts) window.SNTDrafts.setProductBusy(false);
+  }
+}
+
 async function deleteProductFromForm() {
   if (productSaving) return;
   const errEl = document.getElementById('productFormError');
@@ -1915,6 +1950,7 @@ document.getElementById('addProductBtn').addEventListener('click', openAddProduc
 document.getElementById('productFormCancel').addEventListener('click', closeProductForm);
 document.getElementById('productFormSave').addEventListener('click', saveProductForm);
 document.getElementById('productFormDelete').addEventListener('click', deleteProductFromForm);
+document.getElementById('productFormReturn').addEventListener('click', returnProductFromForm);
 // no click-outside-to-close here on purpose — with a long form + textarea, mobile
 // keyboard resizing can misfire a click on the backdrop and lose unsaved edits.
 // Use the "ยกเลิก" button instead.

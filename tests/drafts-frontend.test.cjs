@@ -96,6 +96,16 @@ function makeChartHarness() {
   return { ...dom, context, run: source => vm.runInContext(source, context) };
 }
 
+test('Search return confirms authoritative preview, submits once and opens Draft',async()=>{
+  const dom=makeDom(),calls=[],views=[];let confirmed=false;
+  const ctx=vm.createContext({document:dom.document,config:{sheetId:'s',sheetName:'Products',webAppUrl:'url'},productSaving:false,productFormMode:'edit',productFormNo:'1',crypto:{randomUUID:()=> 'return-product-0001'},confirm:()=>confirmed,window:{SNTDrafts:{setProductBusy(){},onProductSaved(){}}},activateView:v=>views.push(v),loadData:async()=>{},loadRevenueHistory:async()=>{},callWriteApi:async(a,p)=>{calls.push({a,p});return a==='getProductReturn'?{version:'authoritative'}:{returnedDraftId:p.returnId};}});
+  vm.runInContext(extractFunction(appSource,'returnProductFromForm'),ctx);
+  await ctx.returnProductFromForm();assert.deepEqual(calls.map(c=>c.a),['getProductReturn']);
+  confirmed=true;await ctx.returnProductFromForm();
+  assert.equal(calls.at(-1).a,'returnProductToDraft');assert.equal(calls.at(-1).p.version,'authoritative');assert.deepEqual(views,['drafts']);
+  assert.equal(dom.get('productFormSave').disabled,false);assert.equal(ctx.productSaving,false);
+});
+
 test('confirmed saved snapshot is retained when the public history feed is cached or fails', async () => {
   const h = makeChartHarness();
   h.run(`addFinanceSnapshot({date:'2026-10-12T05:00:00.000Z', revenue:1000, expense:750, profit:250})`);
