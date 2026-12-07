@@ -99,6 +99,14 @@ test('Draft picker copies and locks cost/image, transfers once and refreshes Dra
 test('old backend disables Draft selection without blocking ordinary gifts',async()=>{
   const h=harness();await h.api.refresh();assert.equal(h.get('giftDraftSelect').disabled,true);assert.equal(h.get('giftSaveBtn').disabled,false);
 });
+test('prepareDraft selects the image and cost without saving and protects unfinished form',async()=>{
+  const draft={id:'draft-0001',revision:1,cost:40,image:'https://example.com/draft.jpg'};
+  const h=harness(state([],{draftGiftSupported:true,drafts:[draft]}));
+  await h.api.prepareDraft(draft.id);
+  assert.equal(h.get('giftCost').value,'40');assert.equal(h.get('giftImage').value,draft.image);
+  assert.equal(h.calls.every(c=>c.action==='getGiftState'),true);
+  await assert.rejects(()=>h.api.prepareDraft(draft.id),/มีข้อมูลค้าง/);
+});
 test('overview count loads independently without finance, images or enabling gift writes', async () => {
   const h = harness();
   const pending = deferred();

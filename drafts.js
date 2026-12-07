@@ -99,6 +99,8 @@
         '<td><div class="draft-table-image">' + imageMarkup(draft.image, draftLabel(draft)) + '</div></td>' +
         '<td class="draft-cost-cell"><strong>' + money(draft.cost) + '</strong></td><th scope="row" class="draft-table-label">' + escapeHtml(draftLabel(draft)) + '</th>' +
         '<td><div class="draft-table-actions"><button class="ghost" type="button" data-draft-edit="' + escapeHtml(draft.id) + '">แก้ไข</button>' +
+        '<button class="ghost" type="button" data-draft-product="' + escapeHtml(draft.id) + '">ไป Search</button>' +
+        '<button class="ghost" type="button" data-draft-gift="' + escapeHtml(draft.id) + '">ไป Free Gift</button>' +
         '<button class="draft-delete" type="button" data-draft-delete="' + escapeHtml(draft.id) + '">ลบแบบร่าง</button></div></td></tr>').join('') + '</tbody></table>';
       attachImageErrors(list);
     }
@@ -396,6 +398,27 @@
     return { draftId: selected.id, draftRevision: selected.revision };
   }
 
+  async function moveDraft(id, destination) {
+    if (busy || productBusy || !available) return;
+    if (!drafts.some(d => d.id === id)) return;
+    try {
+      if (destination === 'gift') {
+        busy = true; renderControls();
+        await window.SNTGifts.prepareDraft(id);
+        window.activateView('gifts');
+        byId('giftForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        if (window.SNTGifts?.isBusy?.()) throw new Error('กรุณาทำรายการ Free Gift ที่ค้างอยู่ให้เสร็จก่อน');
+        window.activateView('search');
+        window.openAddProductModal();
+        originalProductFields = {image: byId('pfP').value, cost: byId('pfE').value};
+        byId('productUseDraft').checked = true;
+        selectDraft(id);
+      }
+    } catch (err) { feedback(errorMessage(err), true); }
+    finally { busy = false; renderControls(); }
+  }
+
   byId('draftForm').addEventListener('submit', saveDraft);
   byId('draftImage').addEventListener('input', previewImage);
   byId('draftCancelBtn').addEventListener('click', () => { if (!busy && !productBusy) { resetDraftForm(); feedback('', false); } });
@@ -408,11 +431,15 @@
     }
     catch (_) { /* refresh displays the specific error. */ }
   });
-  byId('draftList').addEventListener('click', event => {
+  byId('draftList').addEventListener('click', async event => {
     const edit = event.target.closest('[data-draft-edit]');
     const remove = event.target.closest('[data-draft-delete]');
+    const product = event.target.closest('[data-draft-product]');
+    const gift = event.target.closest('[data-draft-gift]');
     if (edit) editDraft(edit.dataset.draftEdit);
     else if (remove) deleteDraft(remove.dataset.draftDelete);
+    else if (product) await moveDraft(product.dataset.draftProduct, 'product');
+    else if (gift) await moveDraft(gift.dataset.draftGift, 'gift');
   });
   byId('draftPagination').addEventListener('click', event => {
     if (busy || productBusy || !available) return;

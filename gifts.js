@@ -99,6 +99,12 @@
       picker.disabled = busy || !writable || Boolean(pendingAttempt) || Boolean(editing) || !lastState?.draftGiftSupported;
       picker.innerHTML = '<option value="">เพิ่มของแถมใหม่ (ไม่ใช้ Draft)</option>' + (lastState?.drafts || []).map(d => '<option value="' + escapeHtml(d.id) + '">' + escapeHtml(d.id) + ' · ' + money(d.cost) + (d.pending ? ' · ย้ายค้างอยู่' : '') + '</option>').join('');
       picker.value = selectedDraft ? selectedDraft.id : '';
+      const gallery = byId('giftDraftGallery');
+      if (gallery) {
+        gallery.hidden = Boolean(editing) || !lastState?.draftGiftSupported;
+        gallery.innerHTML = (lastState?.drafts || []).map(d => '<button type="button" class="draft-choice' + (selectedDraft?.id === d.id ? ' selected' : '') + '" data-gift-draft="' + escapeHtml(d.id) + '" aria-pressed="' + String(selectedDraft?.id === d.id) + '"' + (picker.disabled ? ' disabled' : '') + '><span class="draft-choice-image">' + imageMarkup(d.image) + '</span><span><strong>' + money(d.cost) + '</strong><span>' + escapeHtml(d.id) + '</span><span>' + (d.pending ? 'ย้ายค้างอยู่' : selectedDraft?.id === d.id ? 'เลือกแล้ว' : 'เลือกชิ้นนี้') + '</span></span></button>').join('') || '<p class="product-draft-note">ยังไม่มีสินค้าใน Draft</p>';
+        attachImageErrors(gallery);
+      }
     }
     byId('giftSaveBtn').disabled = busy || !writable || Boolean(pendingAttempt && pendingAttempt.blocked);
     byId('giftSaveBtn').textContent = busy ? 'กำลังบันทึก…' : pendingAttempt ? 'ลองบันทึกรายการเดิมอีกครั้ง' : editing ? 'บันทึกการแก้ไข' : 'บันทึกของแถม';
@@ -447,17 +453,35 @@
     byId('giftCost').focus({ preventScroll: true });
   }
 
-  function init() {
-    if (initialized) return;
-    initialized = true;
-    byId('giftForm').addEventListener('submit', save);
-    byId('giftDraftSelect')?.addEventListener('change', () => {
+  function chooseDraft(id) {
       if (saveRequest || pendingAttempt || editing) return;
-      selectedDraft = (lastState?.drafts || []).find(d => d.id === byId('giftDraftSelect').value) || null;
+      if (!available || !lastState?.draftGiftSupported) return;
+      selectedDraft = (lastState?.drafts || []).find(d => d.id === id) || null;
       byId('giftCost').value = selectedDraft ? String(selectedDraft.cost) : '';
       byId('giftImage').value = selectedDraft ? selectedDraft.image : '';
       previewImage(); renderControls();
       feedback(selectedDraft ? (selectedDraft.pending ? 'รายการนี้ย้ายค้างอยู่ กดบันทึกเพื่อทำรายการเดิมให้เสร็จ โดยใช้ข้อมูลที่บันทึกไว้ครั้งแรก' : 'บันทึกแล้วจะย้ายออกจาก Draft โดยนับต้นทุนครั้งเดียว') : '', false);
+  }
+
+  async function prepareDraft(id) {
+    init(); ensureConfig();
+    if (saveRequest || pendingAttempt || editing || ['giftCost', 'giftImage', 'giftCustomer', 'giftNote'].some(name => byId(name).value.trim())) throw new Error('มีข้อมูลค้างในหน้า Free Gift กรุณาบันทึกหรือเคลียร์ฟอร์มก่อนเลือก Draft');
+    const startedEpoch = configEpoch;
+    await refresh();
+    if (startedEpoch !== configEpoch || saveRequest || pendingAttempt || editing) throw new Error('ข้อมูลเปลี่ยนแปลง กรุณาลองใหม่');
+    if (!lastState?.draftGiftSupported) throw new Error('กรุณาอัปเดต Apps Script ก่อนย้าย Draft ไป Free Gift');
+    if (!(lastState.drafts || []).some(d => d.id === id)) throw new Error('Draft นี้ถูกนำไปใช้แล้ว กรุณาโหลดหน้า Draft ล่าสุด');
+    chooseDraft(id);
+  }
+
+  function init() {
+    if (initialized) return;
+    initialized = true;
+    byId('giftForm').addEventListener('submit', save);
+    byId('giftDraftSelect')?.addEventListener('change', () => chooseDraft(byId('giftDraftSelect').value));
+    byId('giftDraftGallery')?.addEventListener('click', event => {
+      const button = event.target.closest('[data-gift-draft]');
+      if (button && !button.disabled) chooseDraft(button.dataset.giftDraft);
     });
     byId('giftImage').addEventListener('input', previewImage);
     byId('giftCancelBtn').addEventListener('click', () => {
@@ -487,5 +511,5 @@
     render();
   }
 
-  window.SNTGifts = { init, refresh, refreshCount, resetForConfig, getCount() { return overviewCount; } };
+  window.SNTGifts = { init, refresh, refreshCount, resetForConfig, prepareDraft, isBusy() { return Boolean(saveRequest || pendingAttempt); }, getCount() { return overviewCount; } };
 })();

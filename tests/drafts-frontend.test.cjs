@@ -263,6 +263,18 @@ function draftFixtures(count) {
   }));
 }
 
+test('Draft destination buttons preselect the item without writing or deleting it', async()=>{
+  const h=makeDraftHarness();h.api.applyState(state([draftA]));const views=[];let giftId;
+  h.context.window.activateView=view=>views.push(view);
+  h.context.window.openAddProductModal=()=>h.api.resetProductForm(true);
+  h.context.window.SNTGifts={prepareDraft:async id=>{giftId=id;}};
+  const click=async(kind)=>h.get('draftList').emit('click',{target:{closest:selector=>selector==='[data-draft-'+kind+']'?{dataset:{[kind==='product'?'draftProduct':'draftGift']:draftA.id}}:null}});
+  await click('product');assert.equal(views.at(-1),'search');assert.equal(h.api.getProductSelection().draftId,draftA.id);
+  assert.equal(h.get('pfP').value,draftA.image);assert.equal(h.get('pfE').value,String(draftA.cost));
+  await click('gift');assert.equal(views.at(-1),'gifts');assert.equal(giftId,draftA.id);
+  assert.equal(h.calls.length,0);assert.match(h.get('draftList').innerHTML,/data-draft-row/);
+});
+
 test('Draft table paginates 0, 10, 11 and 23 items in groups of at most 10', async () => {
   for (const count of [0, 10, 11, 23]) {
     const h = makeDraftHarness();

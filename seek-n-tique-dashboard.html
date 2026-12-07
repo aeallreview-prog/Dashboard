@@ -612,6 +612,10 @@ button:disabled { opacity: .55; cursor: wait; }
 .draft-choice strong { font-size: 15px; color: var(--blue); }
 .draft-choice-image { width: 54px; height: 54px; flex: none; overflow: hidden; border-radius: 6px; display: grid; place-items: center; background: var(--paper); }
 .draft-choice-image img { width: 100%; height: 100%; object-fit: contain; }
+.gift-draft-gallery { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); max-height: 420px; }
+.gift-draft-gallery .draft-choice-image { width: 96px; height: 96px; background: #fff; }
+.gift-draft-gallery .draft-choice > span:last-child > span { font-size: 12px; color: #465766; }
+@media (max-width: 400px) { .gift-draft-gallery { grid-template-columns: minmax(0, 1fr); } }
 .product-form-panel input[readonly] { color: var(--muted); border-style: dashed; cursor: default; }
 #draftForm :focus-visible, .draft-choice:focus-visible, .product-draft-toggle input:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .draft-image-preview[hidden], #draftCancelBtn[hidden], .product-draft-section[hidden], .product-draft-picker[hidden] { display: none; }
@@ -1051,6 +1055,7 @@ button:disabled { opacity: .55; cursor: wait; }
             <div class="field gift-customer-field">
               <label for="giftDraftSelect">นำสินค้าจาก Draft มาเป็นของแถม</label>
               <select id="giftDraftSelect" disabled><option value="">เพิ่มของแถมใหม่ (ไม่ใช้ Draft)</option></select>
+              <div id="giftDraftGallery" class="product-draft-picker gift-draft-gallery" role="group" aria-label="เลือก Draft จากรูปสินค้า" hidden></div>
               <small>นำรูปและต้นทุนมาใช้ เมื่อบันทึกสำเร็จจะย้ายออกจาก Draft ไม่คิดต้นทุนซ้ำ</small>
             </div>
             <div class="field">
@@ -1274,8 +1279,8 @@ button:disabled { opacity: .55; cursor: wait; }
 
 <script src="date-range-picker.js?v=20261016-date-range"></script>
 <script src="house-withdrawals.js?v=20261206-history"></script>
-<script src="drafts.js?v=20261025-inventory-shipping"></script>
-<script src="gifts.js?v=20261207-draft-gift"></script>
+<script src="drafts.js?v=20261207-destinations"></script>
+<script src="gifts.js?v=20261207-destinations"></script>
 <script>
 /* seek n tique — live sales dashboard
  * Reads directly from a public Google Sheet in the browser (no server needed).
