@@ -45,7 +45,7 @@ function doPost(e) {
         if (body.spreadsheetId !== ss.getId() || (body.sourceSheetName && body.sourceSheetName !== sheet.getName())) throw new Error('ชีทไม่ตรงกับการตั้งค่า');
         result = body.action === 'addHouseWithdrawal' ? addHouseWithdrawal(ss, body) : body.action === 'getHouseWithdrawals' ? readHouseWithdrawals(ss) : changeHouseWithdrawal(ss, body);
       } finally { houseLock.releaseLock(); }
-    } else if (body.action === 'getGiftState' || body.action === 'getGiftCount' || body.action === 'saveGift' || body.action === 'transferDraftToGift') {
+    } else if (body.action === 'getGiftState' || body.action === 'getGiftCount' || body.action === 'saveGift' || body.action === 'transferDraftToGift' || body.action === 'returnGiftToDraft') {
       // Gift rows never mutate products or drafts. Reads are side-effect free;
       // saves may append current source totals to the existing finance history.
       // In particular, reading gifts must never replay a draft transfer.
@@ -54,7 +54,7 @@ function doPost(e) {
       try {
         validateGiftSource(ss, sheet, body);
         result = body.action === 'getGiftCount' ? getGiftCount(ss, sheet) :
-          body.action === 'getGiftState' ? getGiftState(ss, sheet) : body.action === 'transferDraftToGift' ? transferDraftToGift(ss, sheet, body) : saveGift(ss, sheet, body);
+          body.action === 'getGiftState' ? getGiftState(ss, sheet) : body.action === 'returnGiftToDraft' ? returnGiftToDraft(ss, sheet, body) : body.action === 'transferDraftToGift' ? transferDraftToGift(ss, sheet, body) : saveGift(ss, sheet, body);
       } finally {
         giftLock.releaseLock();
       }
@@ -259,6 +259,11 @@ function getGiftCount(ss, sheet) {
 function getGiftState(ss, sheet) {
   var state = giftStateFromRows(ss, sheet, readGiftRows(sheet));
   state.draftGiftSupported = true;
+  state.returnGiftSupported = true;
+  state.pendingReturns = draftRecords(ss).filter(function (r) { return r.values[4] === 'GIFT_RETURNING'; }).map(function (r) {
+    var journal = JSON.parse(r.values[8]);
+    return {id: r.values[0], row: journal.row, sourceSheetName: journal.sourceSheetName};
+  }).filter(function (r) { return r.sourceSheetName === sheet.getName(); });
   state.drafts = draftRecords(ss).filter(function (record) { return record.values[4] === 'ACTIVE' || record.values[4] === 'GIFT_TRANSFERRING'; }).map(function (record) {
     var v = record.values;
     return { id: v[0], image: v[1], cost: v[2], revision: v[3], pending: v[4] === 'GIFT_TRANSFERRING' };
@@ -339,6 +344,7 @@ function giftImageUrl(image) {
 }
 
 function saveGift(ss, sheet, body, transferring) {
+  if (draftRecords(ss).some(function (r) { return r.values[4] === 'GIFT_RETURNING'; })) throw new Error('มีรายการย้ายกลับ Draft ค้างอยู่ กรุณากดทำรายการย้ายกลับให้เสร็จก่อน');
   if (!transferring && draftRecords(ss).some(function (r) { return r.values[4] === 'GIFT_TRANSFERRING'; })) throw new Error('มีการย้าย Draft ค้างอยู่ กรุณาเลือก Draft รายการเดิมแล้วบันทึกอีกครั้ง');
   if (typeof body.row !== 'number' || !isFinite(body.row) || Math.floor(body.row) !== body.row || body.row < GIFT_FIRST_ROW || typeof body.version !== 'string') {
     throw new Error('แถวของแถมไม่ถูกต้อง กรุณาโหลดข้อมูลใหม่ก่อนบันทึก');
@@ -387,6 +393,7 @@ function saveGift(ss, sheet, body, transferring) {
 }
 
 function transferDraftToGift(ss, sheet, body) {
+  if (draftRecords(ss).some(function (r) { return r.values[4] === 'GIFT_RETURNING'; })) throw new Error('มีรายการย้ายกลับ Draft ค้างอยู่ กรุณาทำให้เสร็จก่อน');
   var id = requireDraftId(body.draftId), revision = requireDraftRevision(body.draftRevision), record = findDraftRecord(ss, id);
   if (!record) throw new Error('ไม่พบ Draft กรุณาโหลดล่าสุด');
   var v = record.values, payload;
@@ -412,6 +419,45 @@ function transferDraftToGift(ss, sheet, body) {
   putDraftRecord(draftSheet(ss, false), record.row, v); SpreadsheetApp.flush();
   var state = saveGift(ss, sheet, payload);
   state.savedDraftId = id;
+  return state;
+}
+
+function returnGiftToDraft(ss, sheet, body) {
+  var id = requireDraftId(body.returnId), record = findDraftRecord(ss, id), journal, values;
+  if (record) {
+    values = record.values;
+    try { journal = JSON.parse(values[8]); } catch (_) { throw new Error('รหัสรายการถูกใช้แล้ว กรุณาโหลดล่าสุด'); }
+    if (journal.kind !== 'gift-return' || journal.sourceSheetName !== sheet.getName() || journal.row !== body.row) throw new Error('ข้อมูลย้ายกลับไม่ตรงกับรายการเดิม');
+    if (values[4] !== 'GIFT_RETURNING') {
+      var done = getGiftState(ss, sheet); done.returnedDraftId = id; return done;
+    }
+  } else {
+    if (draftRecords(ss).some(function (r) { return ['GIFT_RETURNING', 'GIFT_TRANSFERRING'].indexOf(r.values[4]) >= 0; })) throw new Error('มีการย้ายค้างอยู่ กรุณาทำรายการเดิมให้เสร็จก่อน');
+    var gift = readGiftRows(sheet).rows.filter(function (r) { return r.row === body.row; })[0];
+    if (!gift || gift.version !== body.version || gift.formulas.some(function (f) { return f !== ''; })) throw new Error('ของแถมถูกเปลี่ยนแปลงหรือมีสูตร กรุณาโหลดล่าสุด');
+    var cost = draftCostCents(gift.values[0]) / 100, image = giftImageUrl(gift.values[2]);
+    var now = new Date().toISOString();
+    journal = {kind: 'gift-return', sourceSheetName: sheet.getName(), row: body.row, before: gift.values, version: gift.version};
+    values = [id, image, cost, 1, 'GIFT_RETURNING', '', now, now, JSON.stringify(journal), true];
+    var ledger = draftSheet(ss, true), row = ledger.getLastRow() + 1;
+    if (row > ledger.getMaxRows()) ledger.insertRowsAfter(ledger.getMaxRows(), row - ledger.getMaxRows());
+    putDraftRecord(ledger, row, values); SpreadsheetApp.flush();
+    record = {row: row, values: values};
+  }
+  var range = sheet.getRange(journal.row, GIFT_FIRST_COLUMN, 1, GIFT_COLUMN_COUNT);
+  var current = range.getValues()[0], formulas = range.getFormulas()[0];
+  if (formulas.some(function (f) { return f !== ''; })) throw new Error('ของแถมมีสูตร กรุณาตรวจสอบก่อนย้ายกลับ');
+  if (!current.every(function (v) { return v === ''; })) {
+    if (JSON.stringify(current) !== JSON.stringify(journal.before)) throw new Error('ของแถมถูกเปลี่ยนแปลงระหว่างย้าย กรุณาตรวจสอบรายการเดิม');
+    range.setValues([['', '', '', '']]); SpreadsheetApp.flush();
+  }
+  values[4] = 'ACTIVE'; values[7] = new Date().toISOString();
+  putDraftRecord(draftSheet(ss, false), record.row, values); SpreadsheetApp.flush();
+  var state = getGiftState(ss, sheet); state.returnedDraftId = id;
+  if (state.finance) {
+    try { state.snapshot = appendGiftFinanceSnapshot(ss, state.finance); delete state.snapshotWarning; }
+    catch (err) { state.snapshotWarning = 'ย้ายกลับแล้ว แต่บันทึกกราฟไม่สำเร็จ: ' + String(err); }
+  }
   return state;
 }
 

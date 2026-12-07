@@ -58,7 +58,7 @@ function harness(initial = state()) {
     showDraftFinanceError(error, observedAt) { financeErrors.push({ message: error.message, observedAt }); },
   };
   const context = vm.createContext({
-    window, config, URL, Date, Number, Math, Set,
+    window, config, URL, Date, Number, Math, Set, crypto: {randomUUID:()=> 'gift-return-0001'},
     document: { getElementById: get, createElement: () => get('created-image-error') },
     escapeHtml: value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]),
     resolveImageUrl: value => value,
@@ -98,6 +98,23 @@ test('Draft picker copies and locks cost/image, transfers once and refreshes Dra
 });
 test('old backend disables Draft selection without blocking ordinary gifts',async()=>{
   const h=harness();await h.api.refresh();assert.equal(h.get('giftDraftSelect').disabled,true);assert.equal(h.get('giftSaveBtn').disabled,false);
+});
+test('return button confirms before writing and refreshes gifts and Draft after success',async()=>{
+  const h=harness(state([item(3)],{returnGiftSupported:true,pendingReturns:[]}));let refreshed=0;
+  h.window.SNTDrafts={refresh:async()=>refreshed++};h.window.confirm=()=>false;
+  await h.api.refresh();
+  const click=()=>h.get('giftList').emit('click',{target:{closest:selector=>selector==='[data-gift-return]'?{dataset:{giftReturn:'3'}}:null}});
+  await click();assert.equal(h.calls.length,1);
+  h.window.confirm=()=>true;
+  h.handler(async(action,p)=>{assert.equal(action,'returnGiftToDraft');assert.equal(p.row,3);assert.equal(p.version,'row-3');return state([],{returnedDraftId:p.returnId,returnGiftSupported:true,pendingReturns:[]});});
+  await click();assert.equal(refreshed,1);assert.equal(h.api.getCount(),0);assert.match(h.get('giftFeedback').textContent,/ย้ายกลับ/);
+});
+test('pending return can resume even when gift row has already been cleared',async()=>{
+  const h=harness(state([],{returnGiftSupported:true,pendingReturns:[{id:'gift-return-0001',row:3}]}));
+  await h.api.refresh();assert.match(h.get('giftList').innerHTML,/data-gift-resume/);
+  h.handler(async(action,p)=>{assert.equal(p.returnId,'gift-return-0001');assert.equal(p.row,3);return state([],{returnedDraftId:p.returnId,returnGiftSupported:true,pendingReturns:[]});});
+  await h.get('giftList').emit('click',{target:{closest:selector=>selector==='[data-gift-resume]'?{dataset:{giftResume:'gift-return-0001'}}:null}});
+  assert.doesNotMatch(h.get('giftList').innerHTML,/data-gift-resume/);
 });
 test('prepareDraft selects the image and cost without saving and protects unfinished form',async()=>{
   const draft={id:'draft-0001',revision:1,cost:40,image:'https://example.com/draft.jpg'};

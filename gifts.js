@@ -111,6 +111,7 @@
     byId('giftCancelBtn').hidden = !editing && !pendingAttempt;
     byId('giftCancelBtn').disabled = busy;
     byId('giftRefreshBtn').disabled = busy || Boolean(refreshRequest);
+    byId('giftList').querySelectorAll('[data-gift-return], [data-gift-resume]').forEach(button => { button.disabled = busy || !available || Boolean(pendingAttempt) || Boolean(editing); });
     byId('giftList').querySelectorAll('[data-gift-edit]').forEach(button => {
       const item = items.find(entry => entry.row === Number(button.dataset.giftEdit));
       button.disabled = busy || !writable || Boolean(pendingAttempt) || !item || item.readOnly;
@@ -158,9 +159,10 @@
           '<td class="draft-cost-cell"><strong>' + (item.cost === null ? '—' : money(item.cost)) + '</strong>' + (item.cost === null ? '<div class="product-draft-note">ยังไม่มีต้นทุนที่คำนวณได้</div>' : '') + '</td>' +
           '<th scope="row" class="draft-table-label gift-customer-cell">' + (item.customer ? escapeHtml(item.customer) : '<span class="product-draft-note">ยังไม่ได้แถมให้ลูกค้า</span>') + '</th>' +
           '<td class="gift-note-cell">' + (lastState && lastState.notesSupported === true ? (item.note ? escapeHtml(item.note) : '<span class="product-draft-note">—</span>') : '<span class="product-draft-note">อัปเดตระบบเพื่ออ่านโน้ต</span>') + '</td>' +
-          '<td><div class="draft-table-actions">' + (item.readOnly ? '<span class="product-draft-note">มีสูตรในชีท · อ่านอย่างเดียว</span>' : '<button type="button" class="ghost" data-gift-edit="' + item.row + '">แก้ไข</button>') + '</div></td></tr>').join('') + '</tbody></table>';
+          '<td><div class="draft-table-actions">' + (item.readOnly ? '<span class="product-draft-note">มีสูตรในชีท · อ่านอย่างเดียว</span>' : '<button type="button" class="ghost" data-gift-edit="' + item.row + '">แก้ไข</button>' + (lastState?.returnGiftSupported ? '<button type="button" class="ghost" data-gift-return="' + item.row + '">ย้ายกลับ Draft</button>' : '')) + '</div></td></tr>').join('') + '</tbody></table>';
       attachImageErrors(list);
     }
+    if (lastState?.returnGiftSupported) list.innerHTML += (lastState.pendingReturns || []).map(r => '<button type="button" class="ghost" data-gift-resume="' + escapeHtml(r.id) + '">ทำรายการย้ายกลับ Draft ที่ค้างอยู่ให้เสร็จ</button>').join('');
     renderPagination(start, totalPages);
     renderControls();
   }
@@ -433,6 +435,29 @@
     }
   }
 
+  async function returnToDraft(row, returnId) {
+    ensureConfig();
+    if (saveRequest || pendingAttempt || editing || !available || !lastState?.returnGiftSupported) return;
+    const item = items.find(i => i.row === row);
+    const recovery = (lastState.pendingReturns || []).find(r => r.id === returnId || r.row === row);
+    if (!recovery && (!item || item.readOnly)) return;
+    if (!recovery && !window.confirm('ย้ายของแถมต้นทุน ' + money(item.cost || 0) + ' กลับ Draft ใช่ไหม? รูปและต้นทุนจะย้ายไปด้วย รายการจะออกจาก Free Gift โดยเก็บชื่อลูกค้าและโน้ตเดิมไว้ในประวัติการย้าย')) return;
+    const request = {epoch: configEpoch, key: configKey};
+    saveRequest = request; stateRevision++; countRevision++; renderControls();
+    try {
+      const id = recovery ? recovery.id : crypto.randomUUID();
+      const result = await callWriteApi('returnGiftToDraft', {spreadsheetId: config.sheetId, sourceSheetName: lastState.sourceSheetName, row: recovery ? recovery.row : row, version: item?.version || '', returnId: id});
+      if (!isCurrent(request)) return;
+      if (result.returnedDraftId !== id) throw new Error('ยังยืนยันการย้ายกลับไม่ได้');
+      applyState(result);
+      const warnings = syncFinance(result, true);
+      feedback('ย้ายกลับ Draft แล้ว' + (warnings.length ? ' · ' + warnings.join(' · ') : ''), Boolean(warnings.length));
+      if (window.SNTDrafts) { try { await window.SNTDrafts.refresh(); } catch (_) { feedback('ย้ายกลับแล้ว กรุณาโหลดหน้า Draft ล่าสุด', true); } }
+    } catch (error) {
+      if (isCurrent(request)) { available = false; feedback(errorMessage(error) + ' · กดโหลดล่าสุดเพื่อตรวจสอบ หากมีรายการย้ายค้างให้กดทำรายการเดิมให้เสร็จ', true); }
+    } finally { if (saveRequest === request) { saveRequest = null; render(); } }
+  }
+
   function edit(row) {
     ensureConfig();
     if (saveRequest || pendingAttempt || !available) return;
@@ -495,9 +520,13 @@
       if (saveRequest) return;
       try { await refresh(); } catch (_) { /* refresh displays the error. */ }
     });
-    byId('giftList').addEventListener('click', event => {
+    byId('giftList').addEventListener('click', async event => {
       const button = event.target.closest('[data-gift-edit]');
       if (button) edit(Number(button.dataset.giftEdit));
+      const back = event.target.closest('[data-gift-return]');
+      const resume = event.target.closest('[data-gift-resume]');
+      if (back) await returnToDraft(Number(back.dataset.giftReturn));
+      else if (resume) await returnToDraft(null, resume.dataset.giftResume);
     });
     byId('giftPagination').addEventListener('click', event => {
       const button = event.target.closest('[data-gift-page]');

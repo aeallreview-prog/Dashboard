@@ -119,6 +119,36 @@ function addTransferDraft(s) {
   ['draft-0001','https://example.com/draft.jpg',40,1,'ACTIVE','','2026-12-07','2026-12-07','',false].forEach((v,i)=>draft.set(2,i+1,v));
   return draft;
 }
+test('return gift to Draft moves cost once and keeps customer/note in journal',()=>{
+  const s=setup({finance:true,history:true});const ledger=addTransferDraft(s);
+  const saved=s.api('saveGift',s.nextPayload({note:'keep note'})).result;
+  const item=saved.items[0], payload={row:item.row,version:item.version,returnId:'gift-return-0001'};
+  const back=s.api('returnGiftToDraft',payload);assert.equal(back.ok,true,back.error);
+  assert.equal(back.result.items.length,0);assert.equal(back.result.finance.expense,saved.finance.expense);
+  assert.equal(back.result.drafts.length,2);assert.equal(ledger.value(3,5),'ACTIVE');
+  assert.equal(ledger.value(3,3),item.cost);assert.equal(ledger.value(3,2),item.image);
+  assert.equal(JSON.parse(ledger.value(3,9)).before[3],'keep note');
+  assert.equal(s.api('returnGiftToDraft',payload).result.drafts.length,2);
+  assert.equal(s.api('returnGiftToDraft',{...payload,returnId:'gift-return-0002'}).ok,false);
+});
+test('interrupted return is discoverable and resumes after source was cleared',()=>{
+  const s=setup({finance:true,history:true});addTransferDraft(s);
+  const saved=s.api('saveGift',s.nextPayload()).result.items[0];
+  const payload={row:saved.row,version:saved.version,returnId:'gift-return-0001'};
+  const original=s.products.getRange.bind(s.products);let fail=true;
+  s.products.getRange=(...args)=>{const range=original(...args),set=range.setValues;range.setValues=values=>{const result=set(values);if(fail&&args[1]===28&&values[0].every(v=>v==='')){fail=false;throw new Error('lost response');}return result;};return range;};
+  assert.equal(s.api('returnGiftToDraft',payload).ok,false);
+  const pending=s.state();assert.equal(pending.items.length,0);assert.equal(pending.finance,null);assert.equal(pending.pendingReturns[0].id,payload.returnId);
+  assert.equal(s.api('saveGift',s.nextPayload()).ok,false);
+  const done=s.api('returnGiftToDraft',payload);assert.equal(done.ok,true,done.error);assert.equal(done.result.drafts.length,2);assert.equal(done.result.finance.expense,165.5);
+});
+test('return rejects stale values and formula rows without moving data',()=>{
+  const s=setup({finance:true,history:true});addTransferDraft(s);
+  const item=s.api('saveGift',s.nextPayload()).result.items[0];const count=s.mutations.length;
+  assert.equal(s.api('returnGiftToDraft',{row:item.row,version:'stale',returnId:'gift-return-0001'}).ok,false);assert.equal(s.mutations.length,count);
+  s.products.set(item.row,28,{formula:'=25.5',value:25.5});
+  assert.equal(s.api('returnGiftToDraft',{row:item.row,version:s.state().items[0].version,returnId:'gift-return-0001'}).ok,false);assert.equal(s.mutations.length,count);
+});
 test('draft gift transfer preserves total cost and retries without duplicate gift',()=>{
   const s=setup({finance:true,history:true}), draft=addTransferDraft(s);
   const before=s.state();assert.equal(before.finance.expense,140);
