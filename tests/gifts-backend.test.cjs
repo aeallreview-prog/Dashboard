@@ -113,6 +113,44 @@ function setup(options = {}) {
   };
 }
 
+function addTransferDraft(s) {
+  const draft = s.addSheet('ProductDrafts');
+  Array.from(s.ctx.DRAFT_HEADERS).forEach((h,i)=>draft.set(1,i+1,h));
+  ['draft-0001','https://example.com/draft.jpg',40,1,'ACTIVE','','2026-12-07','2026-12-07','',false].forEach((v,i)=>draft.set(2,i+1,v));
+  return draft;
+}
+test('draft gift transfer preserves total cost and retries without duplicate gift',()=>{
+  const s=setup({finance:true,history:true}), draft=addTransferDraft(s);
+  const before=s.state();assert.equal(before.finance.expense,140);
+  const payload={row:before.nextRow,version:before.nextVersion,draftId:'draft-0001',draftRevision:1,customer:'ลูกค้า',note:'ของแถม',cost:999,image:'https://example.com/wrong.jpg'};
+  const result=s.api('transferDraftToGift',payload);assert.equal(result.ok,true,result.error);
+  assert.equal(result.result.items.length,1);assert.equal(result.result.items[0].cost,40);
+  assert.equal(result.result.items[0].image,'https://example.com/draft.jpg');
+  assert.equal(result.result.finance.expense,140);assert.equal(result.result.finance.draftCost,0);
+  assert.equal(draft.value(2,5),'GIFT_CONVERTED');assert.equal(result.result.drafts.length,0);
+  assert.equal(s.api('transferDraftToGift',payload).result.items.length,1);
+  assert.equal(s.mutations.filter(m=>m.sheet==='Products'&&m.type==='values').every(m=>m.column===28),true);
+});
+test('interrupted gift transfer resumes stored row and avoids transient finance snapshots',()=>{
+  const s=setup({finance:true,history:true});addTransferDraft(s);
+  const before=s.state(), payload={row:before.nextRow,version:before.nextVersion,draftId:'draft-0001',draftRevision:1,customer:'A',note:''};
+  const original=s.ctx.saveGift;let fail=true;
+  s.ctx.saveGift=(...args)=>{const result=original(...args);if(fail&&args[3]){fail=false;throw new Error('response lost');}return result;};
+  assert.equal(s.api('transferDraftToGift',payload).ok,false);
+  assert.equal(s.state().finance,null);
+  assert.equal(s.mutations.filter(m=>m.sheet==='RevenueHistory').length,0);
+  assert.equal(s.api('saveGift',s.nextPayload()).ok,false);
+  const retry=s.api('transferDraftToGift',{...payload,row:99,customer:'changed'});
+  assert.equal(retry.ok,true,retry.error);assert.equal(retry.result.items.length,1);
+  assert.equal(retry.result.items[0].customer,'A');assert.equal(retry.result.finance.expense,140);
+});
+test('stale draft and occupied destination are rejected without mutations',()=>{
+  const s=setup({finance:true,history:true});addTransferDraft(s);const before=s.state();
+  const payload={row:before.nextRow,version:before.nextVersion,draftId:'draft-0001',draftRevision:2,customer:'',note:''};
+  assert.equal(s.api('transferDraftToGift',payload).ok,false);assert.equal(s.mutations.length,0);
+  s.products.set(before.nextRow,28,55);
+  assert.equal(s.api('transferDraftToGift',{...payload,draftRevision:1}).ok,false);assert.equal(s.mutations.length,0);
+});
 test('lightweight count matches occupied gift rows without reading finance or history', () => {
   const s = setup();
   s.products.set(3, 28, 0);

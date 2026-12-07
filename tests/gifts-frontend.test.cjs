@@ -82,6 +82,23 @@ function harness(initial = state()) {
   };
 }
 
+test('Draft picker copies and locks cost/image, transfers once and refreshes Draft', async()=>{
+  const draft={id:'draft-0001',revision:1,cost:40,image:'https://example.com/draft.jpg',pending:false};
+  const h=harness(state([],{draftGiftSupported:true,drafts:[draft]}));let refreshed=0;
+  h.window.SNTDrafts={refresh:async()=>{refreshed++;}};
+  await h.api.refresh();h.get('giftDraftSelect').value=draft.id;await h.get('giftDraftSelect').emit('change');
+  assert.equal(h.get('giftCost').value,'40');assert.equal(h.get('giftImage').value,draft.image);
+  assert.equal(h.get('giftCost').disabled,true);assert.equal(h.get('giftImage').disabled,true);
+  h.get('giftCustomer').value='ลูกค้า';h.get('giftNote').value='โน้ต';
+  h.handler(async(action,p)=>{
+    assert.equal(action,'transferDraftToGift');assert.equal(p.draftId,draft.id);assert.equal(p.draftRevision,1);
+    return state([item(3,{cost:40,image:draft.image,customer:'ลูกค้า',note:'โน้ต'})],{savedRow:3,savedDraftId:draft.id,draftGiftSupported:true,drafts:[]});
+  });
+  await h.submit();assert.equal(refreshed,1);assert.equal(h.get('giftCost').value,'');assert.equal(h.get('giftDraftSelect').value,'');
+});
+test('old backend disables Draft selection without blocking ordinary gifts',async()=>{
+  const h=harness();await h.api.refresh();assert.equal(h.get('giftDraftSelect').disabled,true);assert.equal(h.get('giftSaveBtn').disabled,false);
+});
 test('overview count loads independently without finance, images or enabling gift writes', async () => {
   const h = harness();
   const pending = deferred();

@@ -18,6 +18,7 @@
   let countRevision = 0;
   let saveRequest = null;
   let editing = null;
+  let selectedDraft = null;
   // An uncertain write must retry the exact same row/version and values.
   let pendingAttempt = null;
 
@@ -91,8 +92,14 @@
     const busy = Boolean(saveRequest);
     const writable = available && lastState && lastState.notesSupported === true;
     ['giftImage', 'giftCost', 'giftCustomer', 'giftNote'].forEach(id => {
-      byId(id).disabled = busy || !writable || Boolean(pendingAttempt);
+      byId(id).disabled = busy || !writable || Boolean(pendingAttempt) || Boolean(selectedDraft && (id === 'giftImage' || id === 'giftCost'));
     });
+    const picker = byId('giftDraftSelect');
+    if (picker) {
+      picker.disabled = busy || !writable || Boolean(pendingAttempt) || Boolean(editing) || !lastState?.draftGiftSupported;
+      picker.innerHTML = '<option value="">เพิ่มของแถมใหม่ (ไม่ใช้ Draft)</option>' + (lastState?.drafts || []).map(d => '<option value="' + escapeHtml(d.id) + '">' + escapeHtml(d.id) + ' · ' + money(d.cost) + (d.pending ? ' · ย้ายค้างอยู่' : '') + '</option>').join('');
+      picker.value = selectedDraft ? selectedDraft.id : '';
+    }
     byId('giftSaveBtn').disabled = busy || !writable || Boolean(pendingAttempt && pendingAttempt.blocked);
     byId('giftSaveBtn').textContent = busy ? 'กำลังบันทึก…' : pendingAttempt ? 'ลองบันทึกรายการเดิมอีกครั้ง' : editing ? 'บันทึกการแก้ไข' : 'บันทึกของแถม';
     byId('giftCancelBtn').hidden = !editing && !pendingAttempt;
@@ -154,6 +161,7 @@
 
   function resetForm() {
     editing = null;
+    selectedDraft = null;
     pendingAttempt = null;
     ['giftCost', 'giftCustomer', 'giftImage', 'giftNote'].forEach(id => { byId(id).value = ''; });
     byId('giftFormTitle').textContent = 'เพิ่มของแถม';
@@ -186,6 +194,7 @@
   }
 
   function validateState(state, expectedSheetName) {
+    if (state?.draftGiftSupported && (!Array.isArray(state.drafts) || state.drafts.some(d => !d || typeof d.id !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(d.id) || typeof d.image !== 'string' || !Number.isFinite(d.cost) || d.cost < 0 || !Number.isSafeInteger(d.revision)))) throw new Error('ข้อมูล Draft ไม่ครบ กรุณาโหลดล่าสุด');
     if (!state || !config.sheetId || state.spreadsheetId !== config.sheetId ||
         typeof state.sourceSheetName !== 'string' || !state.sourceSheetName.trim() ||
         ((expectedSheetName || config.sheetName) && state.sourceSheetName !== (expectedSheetName || config.sheetName))) {
@@ -366,6 +375,7 @@
           row: editing ? editing.row : lastState.nextRow,
           version: editing ? editing.version : lastState.nextVersion,
           ...fields,
+          ...(selectedDraft ? {draftId: selectedDraft.id, draftRevision: selectedDraft.revision} : {}),
         }, blocked: false };
       } catch (error) { feedback(errorMessage(error), true); return; }
     }
@@ -378,7 +388,7 @@
     renderControls();
     feedback('กำลังบันทึกของแถม…', false);
     try {
-      const result = await callWriteApi('saveGift', { ...attempt.payload });
+      const result = await callWriteApi(attempt.payload.draftId ? 'transferDraftToGift' : 'saveGift', { ...attempt.payload });
       if (!isCurrent(request)) return;
       validateState(result, attempt.payload.sourceSheetName);
       if (result.notesSupported !== true) {
@@ -387,8 +397,8 @@
         render();
         throw new Error(NOTE_UPGRADE_MESSAGE);
       }
-      const saved = result.items.find(item => item.row === attempt.payload.row);
-      if (result.savedRow !== attempt.payload.row || !saved || saved.cost !== attempt.payload.cost || saved.customer !== attempt.payload.customer || saved.image !== attempt.payload.image || saved.note !== attempt.payload.note) {
+      const saved = result.items.find(item => item.row === result.savedRow);
+      if (attempt.payload.draftId ? (result.savedDraftId !== attempt.payload.draftId || !saved) : (result.savedRow !== attempt.payload.row || !saved || saved.cost !== attempt.payload.cost || saved.customer !== attempt.payload.customer || saved.image !== attempt.payload.image || saved.note !== attempt.payload.note)) {
         throw new Error('ยังยืนยันข้อมูลที่บันทึกไม่ได้ กรุณาโหลดล่าสุดและตรวจสอบรายการเดิม');
       }
       applyState(result);
@@ -397,6 +407,9 @@
       // partial success, never a reason to retry creating the saved gift.
       const warnings = syncFinance(result, true);
       feedback('บันทึกของแถมแล้ว' + (warnings.length ? ' แต่ ' + warnings.join(' · ') : ''), Boolean(warnings.length));
+      if (attempt.payload.draftId && window.SNTDrafts) {
+        try { await window.SNTDrafts.refresh(); } catch (_) { feedback('ย้ายเป็นของแถมแล้ว กรุณาโหลดหน้า Draft ล่าสุดอีกครั้ง', true); }
+      }
     } catch (error) {
       if (!isCurrent(request)) return;
       attempt.blocked = attempt.blocked || isConflict(error);
@@ -421,6 +434,7 @@
     const item = items.find(entry => entry.row === row);
     if (!item || item.readOnly) return;
     editing = { row: item.row, version: item.version };
+    selectedDraft = null;
     byId('giftFormTitle').textContent = 'แก้ไขของแถม';
     byId('giftCost').value = item.cost === null ? '' : String(item.cost);
     byId('giftCustomer').value = item.customer;
@@ -437,6 +451,14 @@
     if (initialized) return;
     initialized = true;
     byId('giftForm').addEventListener('submit', save);
+    byId('giftDraftSelect')?.addEventListener('change', () => {
+      if (saveRequest || pendingAttempt || editing) return;
+      selectedDraft = (lastState?.drafts || []).find(d => d.id === byId('giftDraftSelect').value) || null;
+      byId('giftCost').value = selectedDraft ? String(selectedDraft.cost) : '';
+      byId('giftImage').value = selectedDraft ? selectedDraft.image : '';
+      previewImage(); renderControls();
+      feedback(selectedDraft ? (selectedDraft.pending ? 'รายการนี้ย้ายค้างอยู่ กดบันทึกเพื่อทำรายการเดิมให้เสร็จ โดยใช้ข้อมูลที่บันทึกไว้ครั้งแรก' : 'บันทึกแล้วจะย้ายออกจาก Draft โดยนับต้นทุนครั้งเดียว') : '', false);
+    });
     byId('giftImage').addEventListener('input', previewImage);
     byId('giftCancelBtn').addEventListener('click', () => {
       if (saveRequest) return;

@@ -1048,6 +1048,11 @@ button:disabled { opacity: .55; cursor: wait; }
         <div class="draft-entry">
           <h3 id="giftFormTitle">เพิ่มของแถม</h3>
           <form id="giftForm" novalidate>
+            <div class="field gift-customer-field">
+              <label for="giftDraftSelect">นำสินค้าจาก Draft มาเป็นของแถม</label>
+              <select id="giftDraftSelect" disabled><option value="">เพิ่มของแถมใหม่ (ไม่ใช้ Draft)</option></select>
+              <small>นำรูปและต้นทุนมาใช้ เมื่อบันทึกสำเร็จจะย้ายออกจาก Draft ไม่คิดต้นทุนซ้ำ</small>
+            </div>
             <div class="field">
               <label for="giftImage">ลิงก์รูป (AD)</label>
               <input id="giftImage" type="url" inputmode="url" maxlength="2000" placeholder="https://…" autocomplete="off" disabled>
@@ -1270,7 +1275,7 @@ button:disabled { opacity: .55; cursor: wait; }
 <script src="date-range-picker.js?v=20261016-date-range"></script>
 <script src="house-withdrawals.js?v=20261206-history"></script>
 <script src="drafts.js?v=20261025-inventory-shipping"></script>
-<script src="gifts.js?v=20261025-gift-count"></script>
+<script src="gifts.js?v=20261207-draft-gift"></script>
 <script>
 /* seek n tique — live sales dashboard
  * Reads directly from a public Google Sheet in the browser (no server needed).
